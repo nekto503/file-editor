@@ -1,1 +1,568 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Мастерская файлов</title>
+<style>
+:root{--bg:#f6f6f3;--surface:#fff;--text:#16161a;--muted:#6b6b76;--line:#dcdcd4;--accent:#5b4bff;--accent-t:#fff;--soft:#eeecff;--s:#fff;--t:#16161a;--m:#6b6b76;--l:#dcdcd4;--a:#5b4bff;--at:#fff;--ck1:#e9e9e4;--ck2:#fff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e0e11;--surface:#17171c;--text:#f2f2f5;--muted:#8d8d99;--line:#2c2c35;--accent:#8b7fff;--accent-t:#0e0e11;--soft:#23213d;--s:#17171c;--t:#f2f2f5;--m:#8d8d99;--l:#2c2c35;--a:#8b7fff;--at:#0e0e11;--ck1:#22222a;--ck2:#1a1a20;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0e0e11;--surface:#17171c;--text:#f2f2f5;--muted:#8d8d99;--line:#2c2c35;--accent:#8b7fff;--accent-t:#0e0e11;--soft:#23213d;--s:#17171c;--t:#f2f2f5;--m:#8d8d99;--l:#2c2c35;--a:#8b7fff;--at:#0e0e11;--ck1:#22222a;--ck2:#1a1a20;color-scheme:dark}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:16px clamp(12px,3vw,32px) 0}
+.brand{font-weight:800;font-size:18px;letter-spacing:-.02em}
+.tabs{display:flex;gap:4px;padding:4px;background:var(--surface);border:1px solid var(--line);border-radius:999px}
+.tabs button{border:0;background:none;color:var(--muted);font:inherit;font-weight:600;font-size:14px;padding:8px 18px;border-radius:999px;cursor:pointer;transition:.2s}
+.tabs button:hover{color:var(--text)}.tabs button.on{background:var(--accent);color:var(--accent-t)}
+.host[hidden]{display:none}
+#st{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:10px 18px;border-radius:99px;opacity:0;transition:.3s;pointer-events:none;z-index:99}#st.on{opacity:1}
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.4.2/mammoth.browser.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+</head>
+<body>
+<header><div class="brand">Мастерская файлов</div>
+<nav class="tabs"><button id="t-conv">Конвертер</button><button id="t-img">Изображения</button><button id="t-pdf">PDF</button></nav></header>
+<div class="host" id="h-conv"></div><div class="host" id="h-img" hidden></div><div class="host" id="h-pdf" hidden></div>
+<div id="st"></div>
+<script>
+const BL=new Map(),_cu=URL.createObjectURL.bind(URL),_ck=HTMLAnchorElement.prototype.click;
+URL.createObjectURL=b=>{const u=_cu(b);BL.set(u,b);return u};
+let DL=null;
+function shellToast(t){const e=document.getElementById('st');e.textContent=t;e.classList.add('on');clearTimeout(shellToast.t);shellToast.t=setTimeout(()=>e.classList.remove('on'),3200)}
+async function saveFile(b,n){
+  if(DL){try{await DL.save({filename:n,data:b})}catch(e){if(!e||e.code!=='declined')shellToast(e&&e.code==='rejected_extension'?'Этот формат нельзя сохранить здесь':'Не удалось сохранить файл')}return}
+  const a=document.createElement('a');a.href=_cu(b);a.download=n;document.body.append(a);_ck.call(a);a.remove();
+}
+HTMLAnchorElement.prototype.click=function(){const b=BL.get(this.href);if(this.download&&b){saveFile(b,this.download);return}return _ck.call(this)};
+try{(window.claude&&claude.use?claude.use('downloads'):Promise.resolve(null)).then(d=>{DL=d}).catch(()=>{})}catch(e){}
+const MODS={
+conv:{css:"\n*{box-sizing:border-box}\n.mod{margin:0;background:var(--bg);color:var(--text);font-family:Inter,system-ui,-apple-system,\"Segoe UI\",Roboto,sans-serif;min-height:100vh;display:flex;justify-content:center;padding:clamp(16px,5vw,56px)}\nmain{width:100%;max-width:720px}\nh1{font-size:clamp(28px,5vw,40px);letter-spacing:-.03em;margin:0 0 6px;font-weight:700}\n.sub{color:var(--muted);margin:0 0 28px}\n.drop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-height:320px;border:2px dashed var(--line);border-radius:28px;background:var(--surface);cursor:pointer;text-align:center;padding:24px;transition:.2s}\n.drop:hover,.drop.over{border-color:var(--accent);background:var(--soft);transform:scale(1.005)}\n.ico{width:64px;height:64px;border-radius:20px;background:var(--soft);display:grid;place-items:center;color:var(--accent)}\n.drop b{font-size:18px}.drop span{color:var(--muted);font-size:14px}\n.card{background:var(--surface);border:1px solid var(--line);border-radius:28px;padding:24px;display:none}\n.file{display:flex;align-items:center;gap:14px;margin-bottom:24px}\n.badge{min-width:56px;height:56px;border-radius:16px;background:var(--soft);color:var(--accent);display:grid;place-items:center;font-weight:700;font-size:13px;text-transform:uppercase;padding:0 8px}\n.file div{min-width:0;flex:1}.name{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}\n.meta{color:var(--muted);font-size:13px;margin-top:2px}\n.x{border:0;background:none;color:var(--muted);font-size:22px;cursor:pointer;border-radius:10px;width:36px;height:36px}.x:hover{background:var(--bg);color:var(--text)}\n.lbl{font-size:13px;color:var(--muted);margin:0 0 10px;font-weight:500}\n.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:22px}\n.chip{border:1px solid var(--line);background:none;color:var(--text);padding:10px 18px;border-radius:999px;font:inherit;font-weight:600;font-size:14px;cursor:pointer;text-transform:uppercase;transition:.15s}\n.chip:hover{border-color:var(--accent)}\n.chip.on{background:var(--accent);color:var(--accent-t);border-color:var(--accent)}\n.q{display:none;margin-bottom:22px}\n.q input{width:100%;accent-color:var(--accent)}\n.row{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);margin-bottom:6px}\n.go{width:100%;border:0;border-radius:16px;background:var(--accent);color:var(--accent-t);font:inherit;font-weight:700;font-size:16px;padding:16px;cursor:pointer;transition:.15s}\n.go:hover{filter:brightness(1.08)}.go:active{transform:scale(.99)}.go:disabled{opacity:.5;cursor:wait}\n.msg{margin-top:14px;font-size:14px;color:var(--muted);text-align:center;min-height:20px}\n.msg.err{color:#e5484d}\n.foot{margin-top:22px;color:var(--muted);font-size:13px;text-align:center}\n.ico{animation:float 3s ease-in-out infinite}.drop.over .ico{animation:none;transform:scale(1.15)}\n@keyframes float{50%{transform:translateY(-8px)}}\n@keyframes up{from{opacity:0;transform:translateY(10px)}}\n@keyframes pop{from{opacity:0;transform:translateY(16px) scale(.98)}}\n.card.show{animation:pop .5s cubic-bezier(.2,.8,.2,1)}\n.chip{animation:up .4s both;animation-delay:calc(var(--i)*70ms)}\n.loader{display:none;flex-direction:column;align-items:center;justify-content:center;gap:18px;min-height:320px;border:1px solid var(--line);border-radius:28px;background:var(--surface);padding:24px}\n.sheet{width:60px;height:78px;border-radius:10px;border:2px solid var(--accent);padding:12px 9px;display:flex;flex-direction:column;gap:7px;animation:float 1.4s ease-in-out infinite;background:var(--soft)}\n.sheet i{height:5px;border-radius:3px;background:var(--accent);transform-origin:left;animation:line 1.2s ease-in-out infinite}\n.sheet i:nth-child(2){animation-delay:.15s;width:80%}.sheet i:nth-child(3){animation-delay:.3s;width:60%}.sheet i:nth-child(4){animation-delay:.45s;width:75%}\n@keyframes line{0%{transform:scaleX(0)}50%,100%{transform:scaleX(1)}}\n.bar,.prog{width:min(280px,100%);height:6px;border-radius:3px;background:var(--line);overflow:hidden}\n.bar u,.prog u{display:block;height:100%;width:0;background:var(--accent);border-radius:3px;text-decoration:none;transition:width .15s linear}\n.prog{display:none;width:100%;margin-bottom:14px}\n.prog u{background:linear-gradient(90deg,var(--accent),#ff7ad9,var(--accent));background-size:200% 100%;animation:slide 1s linear infinite}\n@keyframes slide{to{background-position:-200% 0}}\n@media(prefers-reduced-motion:reduce){*{animation:none!important}}\n",html:"\n\u003cmain>\n  \u003ch1>Конвертер файлов\u003c/h1>\n  \u003cp class=\"sub\">Всё происходит в вашем браузере — файлы никуда не отправляются.\u003c/p>\n\n  \u003clabel class=\"drop\" id=\"drop\">\n    \u003cdiv class=\"ico\">\u003csvg width=\"28\" height=\"28\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\u003cpath d=\"M12 16V4m0 0L7 9m5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3\"/>\u003c/svg>\u003c/div>\n    \u003cb>Перетащите файл сюда или нажмите, чтобы выбрать\u003c/b>\n    \u003cspan>PDF, DOCX, изображения, CSV, JSON, Markdown, HTML, TXT\u003c/span>\n    \u003cinput type=\"file\" id=\"inp\" hidden>\n  \u003c/label>\n\n  \u003csection class=\"loader\" id=\"loader\">\n    \u003cdiv class=\"sheet\">\u003ci>\u003c/i>\u003ci>\u003c/i>\u003ci>\u003c/i>\u003ci>\u003c/i>\u003c/div>\n    \u003cb id=\"lt\">Читаю файл…\u003c/b>\n    \u003cdiv class=\"bar\">\u003cu id=\"lb\">\u003c/u>\u003c/div>\n  \u003c/section>\n\n  \u003csection class=\"card\" id=\"card\">\n    \u003cdiv class=\"file\">\n      \u003cdiv class=\"badge\" id=\"badge\">\u003c/div>\n      \u003cdiv>\u003cdiv class=\"name\" id=\"name\">\u003c/div>\u003cdiv class=\"meta\" id=\"meta\">\u003c/div>\u003c/div>\n      \u003cbutton class=\"x\" id=\"reset\" title=\"Убрать файл\" aria-label=\"Убрать файл\">×\u003c/button>\n    \u003c/div>\n    \u003cp class=\"lbl\">Конвертировать в\u003c/p>\n    \u003cdiv class=\"chips\" id=\"chips\">\u003c/div>\n    \u003cdiv class=\"q\" id=\"q\">\n      \u003cdiv class=\"row\">\u003cspan>Качество\u003c/span>\u003cspan id=\"qv\">90%\u003c/span>\u003c/div>\n      \u003cinput type=\"range\" id=\"qr\" min=\"30\" max=\"100\" value=\"90\">\n    \u003c/div>\n    \u003cdiv class=\"prog\" id=\"prog\">\u003cu id=\"pb\">\u003c/u>\u003c/div>\n    \u003cbutton class=\"go\" id=\"go\">Скачать\u003c/button>\n    \u003cdiv class=\"msg\" id=\"msg\">\u003c/div>\n  \u003c/section>\n  \u003cp class=\"foot\">PDF → текст и картинки, DOCX → HTML и текст, текст → DOCX, изображения, CSV ⇄ JSON, Markdown → HTML и другое.\u003c/p>\n\u003c/main>\n\n",init:function(root){
+const $=id=>root.getElementById(id);
+const IMG=['png','jpg','jpeg','webp','bmp','gif','svg'];
+const MAP={
+  img:['png','jpg','webp','pdf'],
+  csv:['json','txt'], json:['csv','txt'],
+  md:['html','txt','docx'], html:['txt','md','docx'], txt:['html','md','docx'], tsv:['csv','json'],
+  pdf:['txt','png','jpg'], docx:['html','txt']
+};
+let file=null, ext='', kind='', target='', outExt='';
 
+function getExt(f){let e=(f.name.split('.').pop()||'').toLowerCase();if(!e||e===f.name.toLowerCase())e=(f.type.split('/')[1]||'').replace('svg+xml','svg').replace('jpeg','jpg');if(e==='jpeg')e='jpg';if(e==='markdown')e='md';return e}
+function fmt(n){return n<1024?n+' Б':n<1048576?(n/1024).toFixed(1)+' КБ':(n/1048576).toFixed(2)+' МБ'}
+function setMsg(t,err){$('msg').textContent=t;$('msg').className='msg'+(err?' err':'')}
+
+async function load(f){
+  if(!f)return;
+  $('drop').style.display='none';$('card').style.display='none';$('loader').style.display='flex';$('lb').style.width='0';
+  const steps=['Читаю файл…','Определяю формат…','Готовлю конвертацию…'],t0=performance.now(),D=1500;
+  await new Promise(r=>{const iv=setInterval(()=>{const p=Math.min(1,(performance.now()-t0)/D);$('lb').style.width=p*100+'%';$('lt').textContent=steps[Math.min(2,Math.floor(p*3))];if(p>=1){clearInterval(iv);r()}},50)});
+  prepare(f);
+}
+function prepare(f){
+  ext=getExt(f);
+  kind=IMG.includes(ext)?'img':ext;
+  if(!MAP[kind]){file=null;showCard(false);shellToast('Тип «'+(ext||'неизвестный')+'» пока не поддерживается');return}
+  file=f;
+  $('badge').textContent=ext;$('name').textContent=f.name;
+  $('meta').textContent=fmt(f.size);
+  const opts=MAP[kind].filter(t=>t!==ext);
+  $('chips').innerHTML='';
+  opts.forEach((t,i)=>{
+    const b=document.createElement('button');b.className='chip';b.style.setProperty('--i',i);b.textContent=t;
+    b.onclick=()=>pick(t);$('chips').append(b);
+  });
+  pick(opts[0]);showCard(true);setMsg('');
+}
+function pick(t){
+  target=t;
+  [...$('chips').children].forEach(c=>c.classList.toggle('on',c.textContent===t));
+  $('q').style.display=((kind==='img'||kind==='pdf')&&['jpg','webp','pdf'].includes(t))?'block':'none';
+}
+function showCard(on){$('loader').style.display='none';$('card').style.display=on?'block':'none';$('drop').style.display=on?'none':'flex';if(on){$('card').classList.remove('show');void $('card').offsetWidth;$('card').classList.add('show')}}
+
+const drop=$('drop');
+$('inp').onchange=e=>{load(e.target.files[0]);e.target.value=''};
+['dragenter','dragover'].forEach(n=>drop.addEventListener(n,e=>{e.preventDefault();drop.classList.add('over')}));
+['dragleave','drop'].forEach(n=>drop.addEventListener(n,e=>{e.preventDefault();drop.classList.remove('over')}));
+drop.addEventListener('drop',e=>load(e.dataTransfer.files[0]));
+root.addEventListener('dragover',e=>e.preventDefault());
+root.addEventListener('drop',e=>{e.preventDefault();if(!drop.contains(e.target))load(e.dataTransfer.files[0])});
+$('reset').onclick=()=>{file=null;showCard(false)};
+$('qr').oninput=()=>$('qv').textContent=$('qr').value+'%';
+
+/* --- converters --- */
+function loadImage(f){return new Promise((res,rej)=>{
+  const u=URL.createObjectURL(f),im=new Image();
+  im.onload=()=>{if(!im.naturalWidth){im.width=1024;im.height=1024}res({im,u})};
+  im.onerror=()=>rej(new Error('Не удалось прочитать изображение'));im.src=u})}
+
+async function convImage(){
+  const {im,u}=await loadImage(file);
+  const w=im.naturalWidth||1024,h=im.naturalHeight||1024;
+  const c=document.createElement('canvas');c.width=w;c.height=h;
+  const x=c.getContext('2d');
+  if(target!=='png'){x.fillStyle='#fff';x.fillRect(0,0,w,h)}
+  x.drawImage(im,0,0,w,h);URL.revokeObjectURL(u);
+  const q=$('qr').value/100;
+  if(target==='pdf'){
+    const J=window.jspdf&&window.jspdf.jsPDF;if(!J)throw new Error('Модуль PDF не загрузился');
+    const pdf=new J({orientation:w>h?'l':'p',unit:'px',format:[w,h]});
+    pdf.addImage(c.toDataURL('image/jpeg',q),'JPEG',0,0,w,h);
+    return pdf.output('blob');
+  }
+  const mime={png:'image/png',jpg:'image/jpeg',webp:'image/webp'}[target];
+  return new Promise((res,rej)=>c.toBlob(b=>b?res(b):rej(new Error('Браузер не поддерживает этот формат')),mime,q));
+}
+
+function parseCSV(t,d){
+  const rows=[];let r=[],v='',q=false;
+  for(let i=0;i<t.length;i++){const ch=t[i];
+    if(q){if(ch==='"'){if(t[i+1]==='"'){v+='"';i++}else q=false}else v+=ch}
+    else if(ch==='"')q=true;
+    else if(ch===d){r.push(v);v=''}
+    else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&t[i+1]==='\n')i++;r.push(v);rows.push(r);r=[];v=''}
+    else v+=ch}
+  if(v||r.length){r.push(v);rows.push(r)}
+  return rows.filter(r=>r.some(c=>c!==''));
+}
+function toCSV(arr){
+  const keys=[...new Set(arr.flatMap(o=>Object.keys(o)))];
+  const e=v=>{v=v==null?'':typeof v==='object'?JSON.stringify(v):String(v);return /[",\n;]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+  return [keys.map(e).join(',')].concat(arr.map(o=>keys.map(k=>e(o[k])).join(','))).join('\n');
+}
+const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+function inline(s){return s.replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,'<strong>$1</strong>').replace(/\*([^*]+)\*/g,'<em>$1</em>').replace(/\[([^\]]+)\]\(([^)]+)\)/g,'<a href="$2">$1</a>')}
+function md2html(t){
+  const out=[];let list=false,para=[];
+  const flush=()=>{if(para.length){out.push('<p>'+inline(para.join(' '))+'</p>');para=[]}};
+  const endList=()=>{if(list){out.push('</ul>');list=false}};
+  esc(t).split('\n').forEach(l=>{
+    let m;
+    if(m=l.match(/^(#{1,6})\s+(.*)/)){flush();endList();out.push(`<h${m[1].length}>${inline(m[2])}</h${m[1].length}>`)}
+    else if(m=l.match(/^\s*[-*]\s+(.*)/)){flush();if(!list){out.push('<ul>');list=true}out.push('<li>'+inline(m[1])+'</li>')}
+    else if(!l.trim()){flush();endList()}
+    else{endList();para.push(l.trim())}
+  });flush();endList();return out.join('\n');
+}
+function html2txt(t){const d=new DOMParser().parseFromString(t,'text/html');d.querySelectorAll('script,style').forEach(n=>n.remove());return d.body.innerText||d.body.textContent.replace(/\n{3,}/g,'\n\n').trim()}
+function html2md(t){
+  const d=new DOMParser().parseFromString(t,'text/html');
+  d.querySelectorAll('h1,h2,h3,h4,h5,h6').forEach(h=>h.replaceWith('\n'+'#'.repeat(+h.tagName[1])+' '+h.textContent+'\n'));
+  d.querySelectorAll('strong,b').forEach(n=>n.replaceWith('**'+n.textContent+'**'));
+  d.querySelectorAll('em,i').forEach(n=>n.replaceWith('*'+n.textContent+'*'));
+  d.querySelectorAll('a').forEach(n=>n.replaceWith('['+n.textContent+']('+(n.getAttribute('href')||'')+')'));
+  d.querySelectorAll('li').forEach(n=>n.replaceWith('\n- '+n.textContent));
+  d.querySelectorAll('p,div,br').forEach(n=>n.after('\n'));
+  return d.body.textContent.replace(/\n{3,}/g,'\n\n').trim();
+}
+function txt2html(t){return '<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>'+esc(file.name)+'</title></head>\n<body>\n'+esc(t).split(/\n{2,}/).map(p=>'<p>'+p.replace(/\n/g,'<br>')+'</p>').join('\n')+'\n</body></html>'}
+
+function makeDocx(lines){
+  const p=lines.map(l=>{const h=l.h;return '<w:p><w:r>'+(h?'<w:rPr><w:b/><w:sz w:val="'+(40-h*4)+'"/></w:rPr>':'')+'<w:t xml:space="preserve">'+esc(l.t)+'</w:t></w:r></w:p>'}).join('');
+  const z=new JSZip();
+  z.file('[Content_Types].xml','<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>');
+  z.file('_rels/.rels','<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
+  z.file('word/document.xml','<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'+p+'</w:body></w:document>');
+  return z.generateAsync({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'});
+}
+async function convDocx(){
+  const ab=await file.arrayBuffer();
+  if(target==='txt')return new Blob([(await mammoth.extractRawText({arrayBuffer:ab})).value],{type:'text/plain;charset=utf-8'});
+  const h=(await mammoth.convertToHtml({arrayBuffer:ab})).value;
+  return new Blob(['<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>'+esc(file.name)+'</title></head>\n<body>\n'+h+'\n</body></html>'],{type:'text/html;charset=utf-8'});
+}
+async function convPdf(){
+  const L=window.pdfjsLib;if(!L)throw new Error('Модуль PDF не загрузился');
+  L.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  const doc=await L.getDocument({data:await file.arrayBuffer()}).promise;
+  if(target==='txt'){
+    let out=[];
+    for(let i=1;i<=doc.numPages;i++){
+      const c=await (await doc.getPage(i)).getTextContent();let y=null,s='';
+      c.items.forEach(it=>{const ty=it.transform[5];if(y!==null&&Math.abs(ty-y)>2)s+='\n';else if(s&&!s.endsWith(' '))s+=' ';s+=it.str;y=ty});
+      out.push(s.trim());
+    }
+    return new Blob([out.join('\n\n')],{type:'text/plain;charset=utf-8'});
+  }
+  const mime=target==='png'?'image/png':'image/jpeg',q=$('qr').value/100,blobs=[];
+  for(let i=1;i<=doc.numPages;i++){
+    const pg=await doc.getPage(i),vp=pg.getViewport({scale:2}),c=document.createElement('canvas');
+    c.width=vp.width;c.height=vp.height;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);
+    await pg.render({canvasContext:x,viewport:vp}).promise;
+    blobs.push(await new Promise(r=>c.toBlob(r,mime,q)));
+  }
+  if(blobs.length===1)return blobs[0];
+  const z=new JSZip(),base=file.name.replace(/\.[^.]+$/,'');
+  blobs.forEach((b,i)=>z.file(base+'-'+(i+1)+'.'+target,b));
+  outExt='zip';return z.generateAsync({type:'blob'});
+}
+async function convText(){
+  const t=await file.text();let out,mime='text/plain';
+  const k=kind+'>'+target;
+  if(target==='docx'){
+    if(kind==='md')return makeDocx(t.split('\n').map(l=>{const m=l.match(/^(#{1,3})\s+(.*)/);return m?{t:m[2],h:m[1].length}:{t:l.replace(/(\*\*|\*|`)/g,'')}}));
+    return makeDocx((kind==='html'?html2txt(t):t).split('\n').map(l=>({t:l})));
+  }
+  if(k==='csv>json'||k==='tsv>json'){
+    const r=parseCSV(t,kind==='tsv'?'\t':',');const h=r.shift()||[];
+    out=JSON.stringify(r.map(row=>Object.fromEntries(h.map((x,i)=>[x,row[i]??'']))),null,2);mime='application/json';
+  }else if(k==='tsv>csv'){out=parseCSV(t,'\t').map(r=>r.map(v=>/[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v).join(',')).join('\n');mime='text/csv'}
+  else if(k==='json>csv'){
+    let j=JSON.parse(t);if(!Array.isArray(j))j=[j];
+    out=toCSV(j.map(o=>o&&typeof o==='object'?o:{value:o}));mime='text/csv';
+  }else if(k==='json>txt'){out=JSON.stringify(JSON.parse(t),null,2)}
+  else if(k==='csv>txt'){out=t}
+  else if(k==='md>html'){out='<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>'+esc(file.name)+'</title></head>\n<body>\n'+md2html(t)+'\n</body></html>';mime='text/html'}
+  else if(k==='md>txt'){out=t.replace(/^#{1,6}\s+/gm,'').replace(/(\*\*|\*|`)/g,'').replace(/\[([^\]]+)\]\([^)]+\)/g,'$1')}
+  else if(k==='html>txt'){out=html2txt(t)}
+  else if(k==='html>md'){out=html2md(t)}
+  else if(k==='txt>html'){out=txt2html(t);mime='text/html'}
+  else if(k==='txt>md'){out=t}
+  else throw new Error('Эта пара форматов не поддерживается');
+  return new Blob([out],{type:mime+';charset=utf-8'});
+}
+
+$('go').onclick=async()=>{
+  if(!file)return;
+  const b=$('go');b.disabled=true;b.textContent='Конвертирую…';setMsg('');
+  try{
+    outExt=target;$('prog').style.display='block';
+    let p=0;$('pb').style.width='0';
+    const iv=setInterval(()=>{p+=(92-p)*.08;$('pb').style.width=p+'%'},120);
+    const wait=new Promise(r=>setTimeout(r,900));
+    let blob;
+    try{blob=await(kind==='img'?convImage():kind==='pdf'?convPdf():kind==='docx'?convDocx():convText());await wait}finally{clearInterval(iv)}
+    $('pb').style.width='100%';await new Promise(r=>setTimeout(r,250));
+    const base=file.name.replace(/\.[^.]+$/,'')||'file';
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);
+    a.download=base+'.'+outExt;document.body.append(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+    setMsg('Готово · '+fmt(file.size)+' → '+fmt(blob.size));
+  }catch(e){setMsg(e.message||'Ошибка конвертации',true)}
+  $('prog').style.display='none';b.disabled=false;b.textContent='Скачать';
+};
+
+}},
+img:{css:"\n*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}\n.mod{margin:0;background:var(--bg);color:var(--t);font:14px/1.45 Inter,system-ui,-apple-system,\"Segoe UI\",Roboto,sans-serif;padding:clamp(12px,3vw,32px)}\nh1{font-size:clamp(24px,4vw,34px);letter-spacing:-.03em;margin:0 0 4px}.sub{color:var(--m);margin:0 0 20px}\n.drop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:300px;border:2px dashed var(--l);border-radius:24px;background:var(--s);cursor:pointer;text-align:center;padding:24px;transition:.2s;max-width:900px;margin:auto}\n.drop:hover,.drop.over{border-color:var(--a);background:var(--soft)}.drop b{font-size:18px}.drop span{color:var(--m)}\n.app{display:none;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start}\n@media(max-width:880px){.app{grid-template-columns:1fr}}\n.box{background:var(--s);border:1px solid var(--l);border-radius:20px}\n.cmp{position:relative;height:min(62vh,520px);border-radius:20px;overflow:hidden;background:conic-gradient(var(--ck1) 25%,var(--ck2) 0 50%,var(--ck1) 0 75%,var(--ck2) 0) 0 0/20px 20px;touch-action:none;cursor:ew-resize;border:1px solid var(--l)}\n.cmp canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}\n.ln{position:absolute;top:0;bottom:0;width:2px;background:var(--a);pointer-events:none}\n.ln i{position:absolute;top:50%;left:-13px;width:28px;height:28px;border-radius:50%;background:var(--a);color:var(--at);display:grid;place-items:center;font-style:normal;font-size:12px;transform:translateY(-50%)}\n.tag{position:absolute;top:10px;background:#000a;color:#fff;font-size:12px;padding:3px 10px;border-radius:99px;pointer-events:none}\n.bar{display:flex;flex-wrap:wrap;gap:6px 16px;justify-content:space-between;color:var(--m);padding:10px 4px;font-size:13px}\n.strip{display:flex;gap:8px;overflow-x:auto;padding:4px 0 8px}\n.th{flex:none;width:96px;border:2px solid var(--l);border-radius:14px;padding:4px;background:var(--s);cursor:pointer;position:relative;font-size:11px;color:var(--m)}\n.th.on{border-color:var(--a)}.th img{width:100%;height:60px;object-fit:cover;border-radius:9px;display:block}\n.th div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:3px}.th b{color:var(--a);font-weight:600}\n.th u{position:absolute;top:2px;right:2px;width:20px;height:20px;border-radius:50%;background:#000a;color:#fff;text-decoration:none;text-align:center;line-height:20px;font-size:13px}\n.add{flex:none;width:60px;display:grid;place-items:center;border:2px dashed var(--l);border-radius:14px;color:var(--m);font-size:24px;cursor:pointer}\n.panel{display:flex;flex-direction:column;gap:8px}\ndetails{background:var(--s);border:1px solid var(--l);border-radius:16px;padding:0 14px}\nsummary{padding:12px 0;font-weight:600;cursor:pointer}details[open] summary{border-bottom:1px solid var(--l);margin-bottom:10px}\n.f{display:block;margin-bottom:10px}.f span{display:flex;justify-content:space-between;color:var(--m);font-size:12px;margin-bottom:3px}.f em{font-style:normal;color:var(--t)}\n.f input[type=range]{width:100%;accent-color:var(--a)}\ninput[type=number],input[type=text],select{width:100%;padding:8px 10px;border-radius:10px;border:1px solid var(--l);background:var(--bg);color:var(--t);font:inherit}\n.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}.chk{display:flex;gap:8px;align-items:center;margin-bottom:10px}\n.chk input{accent-color:var(--a)}\n.btns{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}\n.b{border:1px solid var(--l);background:none;color:var(--t);border-radius:10px;padding:7px 12px;font:inherit;cursor:pointer}.b:hover{border-color:var(--a)}\n.go{width:100%;border:0;border-radius:14px;background:var(--a);color:var(--at);font:inherit;font-weight:700;font-size:15px;padding:14px;cursor:pointer}.go:disabled{opacity:.6}\n.pal{display:flex;gap:6px;flex-wrap:wrap}.pal button{width:44px;height:44px;border-radius:12px;border:1px solid var(--l);cursor:pointer}\n.meta{font-size:12px;color:var(--m);margin-bottom:10px}.meta b{color:var(--t);font-weight:500}\n.note{font-size:12px;color:var(--m);margin:0 0 10px}\n.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--t);color:var(--bg);padding:10px 18px;border-radius:99px;opacity:0;transition:.3s;pointer-events:none}.toast.on{opacity:1}\n",html:"\n\u003ch1>Центр обработки изображений\u003c/h1>\n\u003cp class=\"sub\">Всё выполняется локально в браузере. Файлы никуда не отправляются.\u003c/p>\n\n\u003clabel class=\"drop\" id=\"drop\">\u003cb>Перетащите изображения сюда или нажмите, чтобы выбрать\u003c/b>\u003cspan>JPG, PNG, WEBP, GIF, BMP, TIFF, SVG, AVIF, HEIC — можно сразу несколько\u003c/span>\u003cinput type=\"file\" id=\"inp\" multiple accept=\"image/*,.heic,.heif,.tif,.tiff\" hidden>\u003c/label>\n\n\u003cdiv class=\"app\" id=\"app\">\n  \u003cdiv>\n    \u003cdiv class=\"cmp\" id=\"cmp\">\u003ccanvas id=\"cb\">\u003c/canvas>\u003ccanvas id=\"ca\">\u003c/canvas>\u003cdiv class=\"ln\" id=\"ln\">\u003ci>⇆\u003c/i>\u003c/div>\u003cspan class=\"tag\" style=\"left:10px\">Оригинал\u003c/span>\u003cspan class=\"tag\" style=\"right:10px\">Результат\u003c/span>\u003c/div>\n    \u003cdiv class=\"bar\">\u003cspan id=\"i1\">\u003c/span>\u003cspan id=\"i2\">\u003c/span>\u003c/div>\n    \u003cdiv class=\"strip\" id=\"strip\">\u003c/div>\n  \u003c/div>\n  \u003cdiv class=\"panel\" id=\"panel\">\n    \u003cdetails open>\u003csummary>Формат, размер, качество\u003c/summary>\n      \u003clabel class=\"f\">\u003cspan>Формат\u003c/span>\u003cselect id=\"fmt\">\u003coption value=\"auto\">Как у оригинала\u003c/option>\u003coption value=\"png\">PNG\u003c/option>\u003coption value=\"jpg\">JPG\u003c/option>\u003coption value=\"webp\">WEBP\u003c/option>\u003coption value=\"avif\" id=\"oa\" hidden disabled>AVIF\u003c/option>\u003coption value=\"bmp\" hidden disabled>BMP\u003c/option>\u003c/select>\u003c/label>\n      \u003clabel class=\"f\">\u003cspan>Качество / сжатие\u003cem id=\"v-q\">85\u003c/em>\u003c/span>\u003cinput type=\"range\" id=\"q\" min=\"1\" max=\"100\" value=\"85\">\u003c/label>\n      \u003cdiv class=\"g2\">\u003clabel class=\"f\">\u003cspan>Ширина, px\u003c/span>\u003cinput type=\"number\" id=\"w\" min=\"1\" placeholder=\"авто\">\u003c/label>\u003clabel class=\"f\">\u003cspan>Высота, px\u003c/span>\u003cinput type=\"number\" id=\"h\" min=\"1\" placeholder=\"авто\">\u003c/label>\u003c/div>\n      \u003clabel class=\"chk\">\u003cinput type=\"checkbox\" id=\"lock\" checked>Сохранять пропорции\u003c/label>\n      \u003clabel class=\"f\">\u003cspan>DPI (PNG, JPG, BMP)\u003c/span>\u003cinput type=\"number\" id=\"dpi\" value=\"72\" min=\"1\" max=\"2400\">\u003c/label>\n    \u003c/details>\n    \u003cdetails>\u003csummary>Обрезка и поворот\u003c/summary>\n      \u003cdiv id=\"crop\">\u003c/div>\n      \u003cdiv class=\"btns\">\u003cbutton class=\"b\" data-a=\"rl\">⟲ 90°\u003c/button>\u003cbutton class=\"b\" data-a=\"rr\">⟳ 90°\u003c/button>\u003cbutton class=\"b\" data-a=\"fh\">⇋ Гориз.\u003c/button>\u003cbutton class=\"b\" data-a=\"fv\">⇅ Верт.\u003c/button>\u003c/div>\n    \u003c/details>\n    \u003cdetails>\u003csummary>Цвет\u003c/summary>\n      \u003cdiv id=\"col\">\u003c/div>\n      \u003clabel class=\"f\">\u003cspan>Цветовой режим\u003c/span>\u003cselect id=\"mode\">\u003coption value=\"\">Оригинал (sRGB)\u003c/option>\u003coption value=\"gray\">Оттенки серого\u003c/option>\u003coption value=\"sepia\">Сепия\u003c/option>\u003coption value=\"inv\">Негатив\u003c/option>\u003coption value=\"bw\">Чёрно-белый (порог)\u003c/option>\u003c/select>\u003c/label>\n    \u003c/details>\n    \u003cdetails>\u003csummary>Резкость и шум\u003c/summary>\u003cdiv id=\"fx\">\u003c/div>\u003c/details>\n    \u003cdetails>\u003csummary>Удаление фона\u003c/summary>\n      \u003clabel class=\"chk\">\u003cinput type=\"checkbox\" id=\"bg\">Удалять фон (лучше с PNG/WEBP)\u003c/label>\n      \u003clabel class=\"f\">\u003cspan>Цвет фона\u003c/span>\u003cselect id=\"bgc\">\u003coption value=\"auto\">Авто (по углам)\u003c/option>\u003coption value=\"pick\">Выбрать\u003c/option>\u003c/select>\u003c/label>\n      \u003cdiv class=\"btns\">\u003cinput type=\"color\" id=\"bgcol\" value=\"#ffffff\">\u003cbutton class=\"b\" id=\"eye\" hidden>Пипетка\u003c/button>\u003c/div>\n      \u003cdiv id=\"bgs\">\u003c/div>\n      \u003cp class=\"note\">Алгоритм заливки от краёв подходит для однотонного или простого фона. Нейросетевой модуль не подключён.\u003c/p>\n    \u003c/details>\n    \u003cdetails>\u003csummary>Палитра цветов\u003c/summary>\u003cdiv class=\"pal\" id=\"pal\">\u003c/div>\u003c/details>\n    \u003cdetails>\u003csummary>Метаданные\u003c/summary>\u003cdiv class=\"meta\" id=\"meta\">\u003c/div>\n      \u003clabel class=\"f\">\u003cspan>Автор\u003c/span>\u003cinput type=\"text\" id=\"author\">\u003c/label>\n      \u003clabel class=\"f\">\u003cspan>Комментарий\u003c/span>\u003cinput type=\"text\" id=\"comment\">\u003c/label>\n      \u003cp class=\"note\">При обработке исходные EXIF-данные (включая GPS) удаляются. Автор и комментарий записываются в PNG и JPG.\u003c/p>\n    \u003c/details>\n    \u003cbutton class=\"b\" id=\"reset\">Сбросить настройки\u003c/button>\n    \u003cbutton class=\"go\" id=\"go\">Обработать и скачать\u003c/button>\n  \u003c/div>\n\u003c/div>\n\u003cdiv class=\"toast\" id=\"toast\">\u003c/div>\n\n",init:function(root){
+const $=i=>root.getElementById(i),mk=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c};
+const rng=(id,l,a,b,v)=>`<label class="f"><span>${l}<em id="v-${id}">${v}</em></span><input type="range" id="${id}" min="${a}" max="${b}" value="${v}"></label>`;
+$('crop').innerHTML=[['cl','Слева, %'],['ct','Сверху, %'],['cr','Справа, %'],['cb2','Снизу, %']].map(([i,l])=>rng(i,l,0,90,0)).join('');
+$('col').innerHTML=rng('br','Яркость',-100,100,0)+rng('co','Контраст',-100,100,0)+rng('sa','Насыщенность',-100,100,0);
+$('fx').innerHTML=rng('sh','Резкость',0,200,0)+rng('dn','Уменьшение шума',0,100,0);
+$('bgs').innerHTML=rng('tol','Допуск',1,100,25)+rng('soft','Мягкость края',0,100,30);
+const IDS=['fmt','q','w','h','lock','dpi','cl','ct','cr','cb2','br','co','sa','mode','sh','dn','bg','bgc','bgcol','tol','soft','author','comment'];
+const val=id=>{const e=$(id);return e.type==='checkbox'?e.checked:(e.type==='range'||e.type==='number')?(+e.value||0):e.value};
+const D=Object.fromEntries(IDS.map(i=>[i,$(i).type==='checkbox'?$(i).checked:$(i).value]));
+let R={rot:0,fh:0,fv:0},items=[],cur=-1,AVIF=false;
+const O=()=>({...Object.fromEntries(IDS.map(i=>[i,val(i)])),...R});
+mk(1,1).toBlob(b=>{AVIF=!!b&&b.type==='image/avif';if(!AVIF)$('oa').disabled=true},'image/avif');
+if(window.EyeDropper){$('eye').hidden=false;$('eye').onclick=()=>new EyeDropper().open().then(r=>{$('bgcol').value=r.sRGBHex;$('bgc').value='pick';sched()}).catch(()=>{})}
+function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');setTimeout(()=>e.classList.remove('on'),2800)}
+const lib=u=>new Promise((r,j)=>{const s=document.createElement('script');s.src=u;s.onload=r;s.onerror=()=>j();document.head.append(s)});
+const fmtS=n=>n<1024?n+' Б':n<1048576?(n/1024).toFixed(1)+' КБ':(n/1048576).toFixed(2)+' МБ';
+
+/* ---------- загрузка ---------- */
+const getExt=f=>{let e=(f.name.split('.').pop()||'').toLowerCase();return e==='jpeg'?'jpg':e==='tiff'?'tif':e==='heif'?'heic':e};
+const img=b=>new Promise((r,j)=>{const u=URL.createObjectURL(b),i=new Image();i.onload=()=>r(i);i.onerror=j;i.src=u});
+async function decode(f){
+  const e=getExt(f);let src;
+  if(e==='heic'){await lib('https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js');const b=await heic2any({blob:f,toType:'image/png'});src=await img(Array.isArray(b)?b[0]:b)}
+  else if(e==='tif'){await lib('https://cdn.jsdelivr.net/npm/utif@3.1.0/UTIF.js');const ab=await f.arrayBuffer(),p=UTIF.decode(ab)[0];UTIF.decodeImage(ab,p);const c=mk(p.width,p.height);c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(UTIF.toRGBA8(p)),p.width,p.height),0,0);src=c}
+  else src=await img(f);
+  let w=src.naturalWidth||src.width||1024,h=src.naturalHeight||src.height||1024;
+  if(e==='svg'){const s=2048/Math.max(w,h),c=mk(Math.round(w*s),Math.round(h*s));c.getContext('2d').drawImage(src,0,0,c.width,c.height);src=c;w=c.width;h=c.height}
+  const s=Math.min(1,1000/Math.max(w,h)),prev=mk(Math.round(w*s)||1,Math.round(h*s)||1);
+  prev.getContext('2d').drawImage(src,0,0,prev.width,prev.height);
+  return{f,name:f.name,ext:e,size:f.size,src,w,h,prev,thumb:prev.toDataURL('image/jpeg',.5),exif:await readExif(f)};
+}
+async function addFiles(fs){
+  for(const f of fs){try{items.push(await decode(f))}catch(e){toast('Не удалось открыть: '+f.name)}}
+  if(cur<0&&items.length)cur=0;ui();
+}
+$('inp').onchange=e=>{addFiles([...e.target.files]);e.target.value=''};
+['dragenter','dragover'].forEach(n=>root.addEventListener(n,e=>{e.preventDefault();$('drop').classList.add('over')}));
+root.addEventListener('dragleave',e=>{if(!e.relatedTarget)$('drop').classList.remove('over')});
+root.addEventListener('drop',e=>{e.preventDefault();$('drop').classList.remove('over');addFiles([...e.dataTransfer.files])});
+
+/* ---------- EXIF ---------- */
+async function readExif(f){try{const b=new DataView(await f.slice(0,262144).arrayBuffer());if(b.getUint16(0)!==0xFFD8)return{};let p=2;
+  while(p<b.byteLength-10){const m=b.getUint16(p),l=b.getUint16(p+2);if(m===0xFFE1&&b.getUint32(p+4)===0x45786966)return tiff(b,p+10);if((m&0xFF00)!==0xFF00)break;p+=2+l}}catch(e){}return{}}
+function tiff(b,o){const le=b.getUint16(o)===0x4949,u16=p=>b.getUint16(p,le),u32=p=>b.getUint32(p,le),out={},N={0x10F:'Производитель',0x110:'Модель',0x131:'ПО',0x132:'Дата съёмки',0x112:'Ориентация',0x829A:'Выдержка, с',0x829D:'Диафрагма',0x8827:'ISO',0x920A:'Фокусное, мм',0x8825:'GPS'};
+  const ifd=off=>{const n=u16(o+off);for(let i=0;i<n;i++){const e=o+off+2+i*12,tag=u16(e),ty=u16(e+2),c=u32(e+4),vo=(ty===2&&c>4||ty===5)?o+u32(e+8):e+8;let v;
+    if(ty===2){v='';for(let k=0;k<c-1;k++)v+=String.fromCharCode(b.getUint8(vo+k))}else if(ty===3)v=u16(vo);else if(ty===4)v=u32(vo);else if(ty===5){const d=u32(vo+4);v=d?+(u32(vo)/d).toFixed(3):0}
+    if(tag===0x8769)ifd(u32(e+8));else if(N[tag])out[N[tag]]=tag===0x8825?'есть (будет удалён)':v}};
+  ifd(u32(o+4));return out}
+
+/* ---------- обработка ---------- */
+function geom(sw,sh,o,exp){
+  const cx=Math.round(sw*o.cl/100),cy=Math.round(sh*o.ct/100),cw=Math.max(1,Math.round(sw*(1-(o.cl+o.cr)/100))),ch=Math.max(1,Math.round(sh*(1-(o.ct+o.cb2)/100)));
+  const rw=o.rot%2?ch:cw,rh=o.rot%2?cw:ch;let fw=rw,fh=rh;
+  if(exp&&(o.w||o.h)){if(o.lock){const k=Math.min(o.w?o.w/rw:1e9,o.h?o.h/rh:1e9);fw=Math.round(rw*k);fh=Math.round(rh*k)}else{fw=o.w||rw;fh=o.h||rh}}
+  return{cx,cy,cw,ch,fw:Math.min(16384,Math.max(1,fw)),fh:Math.min(16384,Math.max(1,fh))};
+}
+function render(src,sw,sh,o,exp){
+  const g=geom(sw,sh,o,exp),c=mk(g.fw,g.fh),x=c.getContext('2d',{willReadFrequently:true});
+  x.imageSmoothingQuality='high';x.translate(g.fw/2,g.fh/2);x.rotate(o.rot*Math.PI/2);x.scale(o.fh?-1:1,o.fv?-1:1);
+  const dw=o.rot%2?g.fh:g.fw,dh=o.rot%2?g.fw:g.fh;x.drawImage(src,g.cx,g.cy,g.cw,g.ch,-dw/2,-dh/2,dw,dh);
+  const need=o.bg||o.dn||o.sh||o.br||o.co||o.sa||o.mode;if(!need)return c;
+  const id=x.getImageData(0,0,g.fw,g.fh),d=id.data;
+  if(o.bg)removeBg(id,o);
+  if(o.dn){let b=blur(d,g.fw,g.fh);if(o.dn>50)b=blur(b,g.fw,g.fh);const k=o.dn/100;for(let i=0;i<d.length;i++)if(i%4<3)d[i]+=(b[i]-d[i])*k}
+  if(o.sh){const b=blur(d,g.fw,g.fh),k=o.sh/100*1.5;for(let i=0;i<d.length;i++)if(i%4<3)d[i]+=(d[i]-b[i])*k}
+  if(o.br||o.co||o.sa||o.mode)adjust(d,o);
+  x.putImageData(id,0,0);return c;
+}
+function blur(d,w,h){const o=new Uint8ClampedArray(d.length),K=[1,2,1,2,4,2,1,2,1];
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){let r=0,g=0,b=0;for(let k=0;k<9;k++){const xx=Math.min(w-1,Math.max(0,x+k%3-1)),yy=Math.min(h-1,Math.max(0,y+(k/3|0)-1)),q=(yy*w+xx)*4;r+=d[q]*K[k];g+=d[q+1]*K[k];b+=d[q+2]*K[k]}
+    const j=(y*w+x)*4;o[j]=r/16;o[j+1]=g/16;o[j+2]=b/16;o[j+3]=d[j+3]}return o}
+function adjust(d,o){const f=(259*(o.co+255))/(255*(259-o.co)),s=1+o.sa/100,bb=o.br*2.55;
+  for(let i=0;i<d.length;i+=4){let r=d[i]+bb,g=d[i+1]+bb,b=d[i+2]+bb;
+    if(o.co){r=f*(r-128)+128;g=f*(g-128)+128;b=f*(b-128)+128}
+    let l=.299*r+.587*g+.114*b;if(o.sa){r=l+(r-l)*s;g=l+(g-l)*s;b=l+(b-l)*s;l=.299*r+.587*g+.114*b}
+    if(o.mode==='gray')r=g=b=l;else if(o.mode==='bw')r=g=b=l>128?255:0;else if(o.mode==='inv'){r=255-r;g=255-g;b=255-b}
+    else if(o.mode==='sepia'){const R=.393*r+.769*g+.189*b,G=.349*r+.686*g+.168*b,B=.272*r+.534*g+.131*b;r=R;g=G;b=B}
+    d[i]=r;d[i+1]=g;d[i+2]=b}}
+function removeBg(id,o){
+  const d=id.data,w=id.width,h=id.height;let br=0,bg=0,bb=0;
+  if(o.bgc==='pick'){const v=parseInt(o.bgcol.slice(1),16);br=v>>16;bg=v>>8&255;bb=v&255}
+  else{let n=0;for(const[cx,cy]of[[0,0],[w-1,0],[0,h-1],[w-1,h-1]])for(let dy=0;dy<5;dy++)for(let dx=0;dx<5;dx++){const x=Math.min(w-1,Math.max(0,cx+(cx?-dx:dx))),y=Math.min(h-1,Math.max(0,cy+(cy?-dy:dy))),q=(y*w+x)*4;br+=d[q];bg+=d[q+1];bb+=d[q+2];n++}br/=n;bg/=n;bb/=n}
+  const T=(o.tol*4.4)**2,m=new Uint8Array(w*h),st=[],ds=i=>{const j=i*4,a=d[j]-br,b=d[j+1]-bg,c=d[j+2]-bb;return a*a+b*b+c*c};
+  const push=i=>{if(!m[i]&&ds(i)<=T){m[i]=1;st.push(i)}};
+  for(let x=0;x<w;x++){push(x);push((h-1)*w+x)}for(let y=0;y<h;y++){push(y*w);push(y*w+w-1)}
+  while(st.length){const i=st.pop(),x=i%w;if(x>0)push(i-1);if(x<w-1)push(i+1);if(i>=w)push(i-w);if(i<w*(h-1))push(i+w)}
+  const t0=Math.sqrt(T),sf=o.soft/100*t0+1;
+  for(let i=0;i<w*h;i++){if(m[i])d[i*4+3]=0;else{const x=i%w;if((x>0&&m[i-1])||(x<w-1&&m[i+1])||(i>=w&&m[i-w])||(i<w*(h-1)&&m[i+w]))d[i*4+3]=255*Math.min(1,Math.max(0,(Math.sqrt(ds(i))-t0)/sf))}}
+}
+
+/* ---------- кодирование ---------- */
+function crc(b){let c=-1;const t=crc.t||(crc.t=Array.from({length:256},(_,i)=>{let k=i;for(let n=0;n<8;n++)k=k&1?0xEDB88320^(k>>>1):k>>>1;return k>>>0}));for(const v of b)c=t[(c^v)&255]^(c>>>8);return(c^-1)>>>0}
+function chunk(type,data){const b=new Uint8Array(12+data.length),v=new DataView(b.buffer);v.setUint32(0,data.length);for(let i=0;i<4;i++)b[4+i]=type.charCodeAt(i);b.set(data,8);v.setUint32(8+data.length,crc(b.subarray(4,8+data.length)));return b}
+const cat=a=>{const o=new Uint8Array(a.reduce((s,x)=>s+x.length,0));let p=0;a.forEach(x=>{o.set(x,p);p+=x.length});return o};
+function patch(b,f,o){const te=new TextEncoder(),ppm=Math.round(o.dpi/.0254);
+  if(f==='png'){const ph=new Uint8Array(9),v=new DataView(ph.buffer);v.setUint32(0,ppm);v.setUint32(4,ppm);ph[8]=1;
+    const it=(k,t)=>t?[chunk('iTXt',cat([te.encode(k),new Uint8Array([0,0,0,0,0]),te.encode(t)]))]:[];
+    return cat([b.subarray(0,33),chunk('pHYs',ph),...it('Author',o.author),...it('Comment',o.comment),b.subarray(33)])}
+  if(b[2]===0xFF&&b[3]===0xE0){b[13]=1;b[14]=o.dpi>>8;b[15]=o.dpi&255;b[16]=o.dpi>>8;b[17]=o.dpi&255}
+  const txt=[o.author&&'Автор: '+o.author,o.comment&&'Комментарий: '+o.comment].filter(Boolean).join('\n');
+  if(!txt)return b;const t=te.encode(txt).subarray(0,60000),at=4+(b[2]===0xFF&&b[3]===0xE0?b[4]*256+b[5]:0);
+  return cat([b.subarray(0,at),new Uint8Array([0xFF,0xFE,(t.length+2)>>8,(t.length+2)&255]),t,b.subarray(at)])}
+function bmp(c,dpi){const w=c.width,h=c.height,px=c.getContext('2d').getImageData(0,0,w,h).data,rs=(w*3+3)&~3,sz=54+rs*h,b=new Uint8Array(sz),v=new DataView(b.buffer),ppm=Math.round(dpi/.0254);
+  b[0]=66;b[1]=77;v.setUint32(2,sz,true);v.setUint32(10,54,true);v.setUint32(14,40,true);v.setInt32(18,w,true);v.setInt32(22,h,true);v.setUint16(26,1,true);v.setUint16(28,24,true);v.setUint32(34,rs*h,true);v.setUint32(38,ppm,true);v.setUint32(42,ppm,true);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const s=((h-1-y)*w+x)*4,d=54+y*rs+x*3;b[d]=px[s+2];b[d+1]=px[s+1];b[d+2]=px[s]}
+  return new Blob([b],{type:'image/bmp'})}
+async function encode(c,o,it){
+  let f=o.fmt==='auto'?(['png','jpg','webp'].includes(it.ext)?it.ext:'png'):o.fmt;if(f==='avif'&&!AVIF)f='webp';
+  if(f==='jpg'||f==='bmp'){const t=mk(c.width,c.height),x=t.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,t.width,t.height);x.drawImage(c,0,0);c=t}
+  let b=f==='bmp'?bmp(c,o.dpi):await new Promise(r=>c.toBlob(r,{jpg:'image/jpeg',png:'image/png',webp:'image/webp',avif:'image/avif'}[f],o.q/100));
+  if(f==='png'||f==='jpg')b=new Blob([patch(new Uint8Array(await b.arrayBuffer()),f,o)],{type:b.type});
+  return{blob:b,ext:f};
+}
+
+/* ---------- интерфейс ---------- */
+let tm;const sched=()=>{clearTimeout(tm);tm=setTimeout(draw,60)};
+function show(cv,src){cv.width=src.width;cv.height=src.height;const x=cv.getContext('2d');x.clearRect(0,0,cv.width,cv.height);x.drawImage(src,0,0)}
+function draw(){
+  const it=items[cur];if(!it)return;const o=O(),out=render(it.prev,it.prev.width,it.prev.height,o,false),g=geom(it.w,it.h,o,true);
+  show($('cb'),it.prev);show($('ca'),out);
+  $('i1').textContent=`Оригинал: ${it.w}×${it.h} · ${fmtS(it.size)}`;
+  $('i2').textContent=`Результат: ${g.fw}×${g.fh}`+(it.out?` · ${fmtS(it.out)} (${Math.round((it.out/it.size-1)*100)}%)`:'');
+  palette(out);
+}
+function palette(c){const s=mk(48,48),x=s.getContext('2d');x.drawImage(c,0,0,48,48);const d=x.getImageData(0,0,48,48).data,B={};
+  for(let i=0;i<d.length;i+=4)if(d[i+3]>128){const k=(d[i]>>4)<<8|(d[i+1]>>4)<<4|d[i+2]>>4,e=B[k]||(B[k]={n:0,r:0,g:0,b:0});e.n++;e.r+=d[i];e.g+=d[i+1];e.b+=d[i+2]}
+  const L=Object.values(B).sort((a,b)=>b.n-a.n).map(e=>[e.r/e.n,e.g/e.n,e.b/e.n]),P=[];
+  for(const c of L){if(P.every(p=>Math.hypot(p[0]-c[0],p[1]-c[1],p[2]-c[2])>60))P.push(c);if(P.length===6)break}
+  $('pal').innerHTML=P.map(c=>{const h='#'+c.map(v=>Math.round(v).toString(16).padStart(2,'0')).join('');return `<button style="background:${h}" title="${h}" data-c="${h}"></button>`}).join('');
+}
+$('pal').onclick=e=>{const c=e.target.dataset.c;if(c){navigator.clipboard&&navigator.clipboard.writeText(c).catch(()=>{});toast('Скопировано: '+c)}};
+function ui(){
+  $('drop').style.display=items.length?'none':'flex';$('app').style.display=items.length?'grid':'none';if(!items.length)return;
+  $('strip').innerHTML=items.map((it,i)=>`<div class="th ${i===cur?'on':''}" data-i="${i}"><img src="${it.thumb}" alt=""><div>${it.name.replace(/</g,'&lt;')}</div>${it.out?`<b>${fmtS(it.out)}</b>`:''}<u data-x="${i}">×</u></div>`).join('')+'<label class="add">+<input type="file" multiple hidden id="inp2"></label>';
+  $('inp2').onchange=e=>addFiles([...e.target.files]);
+  const it=items[cur],ex=Object.entries(it.exif).map(([k,v])=>`${k}: <b>${v}</b>`);
+  $('meta').innerHTML=[`Файл: <b>${it.name.replace(/</g,'&lt;')}</b>`,`Тип: <b>${it.f.type||it.ext}</b>`,`Размер: <b>${fmtS(it.size)}</b>, ${it.w}×${it.h}`,`Изменён: <b>${new Date(it.f.lastModified).toLocaleString('ru')}</b>`,...ex].join('<br>');
+  draw();
+}
+$('strip').onclick=e=>{const x=e.target.dataset.x;if(x!==undefined){items.splice(+x,1);cur=Math.min(cur,items.length-1);ui();return}const t=e.target.closest('.th');if(t){cur=+t.dataset.i;ui()}};
+$('panel').addEventListener('input',e=>{const v=$('v-'+e.target.id);if(v)v.textContent=e.target.value;sched()});
+$('panel').addEventListener('change',sched);
+$('panel').addEventListener('click',e=>{const a=e.target.dataset.a;if(!a)return;if(a==='rl')R.rot=(R.rot+3)%4;if(a==='rr')R.rot=(R.rot+1)%4;if(a==='fh')R.fh^=1;if(a==='fv')R.fv^=1;sched()});
+$('reset').onclick=()=>{IDS.forEach(i=>{const e=$(i);e.type==='checkbox'?e.checked=D[i]:e.value=D[i];const v=$('v-'+i);if(v)v.textContent=D[i]});R={rot:0,fh:0,fv:0};sched()};
+const setPos=e=>{const r=$('cmp').getBoundingClientRect(),p=Math.min(100,Math.max(0,(e.clientX-r.left)/r.width*100));$('ca').style.clipPath=`inset(0 0 0 ${p}%)`;$('ln').style.left=p+'%'};
+$('cmp').onpointerdown=e=>{$('cmp').setPointerCapture(e.pointerId);setPos(e);$('cmp').onpointermove=setPos};
+$('cmp').onpointerup=()=>$('cmp').onpointermove=null;
+$('ca').style.clipPath='inset(0 0 0 50%)';$('ln').style.left='50%';
+
+$('go').onclick=async()=>{
+  const b=$('go'),o=O(),res=[];b.disabled=true;
+  try{for(let i=0;i<items.length;i++){b.textContent=`Обработка ${i+1} из ${items.length}…`;await new Promise(r=>setTimeout(r,30));
+    const it=items[i],{blob,ext}=await encode(render(it.src,it.w,it.h,o,true),o,it);it.out=blob.size;res.push({name:it.name.replace(/\.[^.]+$/,'')+'-edit.'+ext,blob})}
+    let blob,name;if(res.length===1){blob=res[0].blob;name=res[0].name}else{const z=new JSZip();res.forEach(r=>z.file(r.name,r.blob));blob=await z.generateAsync({type:'blob'});name='images.zip'}
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+    toast('Готово: '+res.length+' файл(ов)');
+  }catch(e){toast('Ошибка обработки: '+(e.message||e))}
+  b.disabled=false;b.textContent='Обработать и скачать';ui();
+};
+
+}},
+pdf:{css:"\n.mod{margin:0;background:var(--bg);color:var(--t);font:14px/1.45 Inter,system-ui,-apple-system,\"Segoe UI\",Roboto,sans-serif;padding:clamp(12px,3vw,32px)}\nh1{font-size:clamp(24px,4vw,34px);letter-spacing:-.03em;margin:0 0 4px}.sub{color:var(--m);margin:0 0 20px}\n.drop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:300px;border:2px dashed var(--l);border-radius:24px;background:var(--s);cursor:pointer;text-align:center;padding:24px;transition:.2s;max-width:900px;margin:auto}\n.drop:hover,.drop.over{border-color:var(--a);background:var(--soft)}.drop b{font-size:18px}.drop span{color:var(--m)}\n.app{display:none;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start}\n@media(max-width:880px){.app{grid-template-columns:1fr}}\n.tools{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:12px}.tools .cnt{margin-left:auto;color:var(--m);font-size:13px}\n.b{border:1px solid var(--l);background:var(--s);color:var(--t);border-radius:10px;padding:7px 12px;font:inherit;cursor:pointer}.b:hover{border-color:var(--a)}.b:disabled{opacity:.5}\n.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px}\n.pg{position:relative;background:var(--s);border:2px solid var(--l);border-radius:14px;padding:6px;cursor:grab;transition:.15s;animation:up .3s both}\n@keyframes up{from{opacity:0;transform:translateY(8px)}}\n.pg.on{border-color:var(--a);background:var(--soft)}.pg.dg{opacity:.35}\n.pg.ml{box-shadow:-5px 0 0 var(--a)}.pg.mr{box-shadow:5px 0 0 var(--a)}\n.th{height:180px;display:grid;place-items:center;background:var(--bg);border-radius:8px;overflow:hidden;cursor:pointer}\n.th img{max-width:100%;max-height:100%;display:block;box-shadow:0 1px 6px #0003}.th img:not([src]){width:60%;height:70%;background:var(--l);animation:pulse 1s infinite alternate;box-shadow:none}\n@keyframes pulse{to{opacity:.4}}\n.no{position:absolute;top:10px;left:10px;background:var(--a);color:var(--at);font-size:11px;font-weight:700;min-width:22px;text-align:center;border-radius:99px;padding:1px 6px}\n.nm{font-size:11px;color:var(--m);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:5px 2px}\n.tb{display:flex;justify-content:space-between}.tb button{border:0;background:none;color:var(--m);cursor:pointer;width:24px;height:24px;border-radius:6px;font-size:14px;padding:0}.tb button:hover{background:var(--soft);color:var(--a)}\n.panel{display:flex;flex-direction:column;gap:8px}\ndetails{background:var(--s);border:1px solid var(--l);border-radius:16px;padding:0 14px}\nsummary{padding:12px 0;font-weight:600;cursor:pointer}details[open] summary{border-bottom:1px solid var(--l);margin-bottom:10px}\n.f{display:block;margin-bottom:10px}.f span{display:block;color:var(--m);font-size:12px;margin-bottom:3px}\ninput[type=number],input[type=text],input[type=password],select{width:100%;padding:8px 10px;border-radius:10px;border:1px solid var(--l);background:var(--bg);color:var(--t);font:inherit}\ninput[type=color]{width:100%;height:36px;border:1px solid var(--l);border-radius:10px;background:var(--bg)}\n.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}.chk{display:flex;gap:8px;align-items:center;margin-bottom:10px}.chk input{accent-color:var(--a)}\n.btns{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}.note{font-size:12px;color:var(--m);margin:0 0 10px}\n.go{width:100%;border:0;border-radius:14px;background:var(--a);color:var(--at);font:inherit;font-weight:700;font-size:15px;padding:14px;cursor:pointer}.go:disabled{opacity:.6}\n.vw{position:fixed;inset:0;background:#000d;z-index:50;display:flex;flex-direction:column;padding:12px}.vw[hidden]{display:none}\n.vh{display:flex;justify-content:space-between;align-items:center;color:#fff;padding-bottom:10px;gap:10px}.vb{flex:1;min-height:0;display:grid;place-items:center}\n.vb canvas{max-width:100%;max-height:100%;background:#fff;border-radius:4px}\n.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--t);color:var(--bg);padding:10px 18px;border-radius:99px;opacity:0;transition:.3s;pointer-events:none;z-index:60;max-width:90vw;text-align:center}.toast.on{opacity:1}\n",html:"\n\u003ch1>Работа с PDF\u003c/h1>\n\u003cp class=\"sub\">Объединяйте, переставляйте и редактируйте страницы прямо в браузере. Файлы никуда не отправляются.\u003c/p>\n\u003clabel class=\"drop\" id=\"drop\">\u003cb>Перетащите PDF сюда или нажмите, чтобы выбрать\u003c/b>\u003cspan>Можно сразу несколько файлов, страницы объединятся в один набор\u003c/span>\u003cinput type=\"file\" id=\"inp\" accept=\"application/pdf,.pdf\" multiple hidden>\u003c/label>\n\u003cdiv class=\"app\" id=\"app\">\n \u003cdiv>\n  \u003cdiv class=\"tools\">\n   \u003clabel class=\"b\">＋ PDF\u003cinput type=\"file\" id=\"inp2\" accept=\"application/pdf,.pdf\" multiple hidden>\u003c/label>\n   \u003cbutton class=\"b\" id=\"sa\">Выбрать все\u003c/button>\u003cbutton class=\"b\" id=\"sn\">Снять\u003c/button>\n   \u003cbutton class=\"b\" id=\"tl\" title=\"Повернуть выбранные\">↺\u003c/button>\u003cbutton class=\"b\" id=\"tr\" title=\"Повернуть выбранные\">↻\u003c/button>\n   \u003cbutton class=\"b\" id=\"td\">Удалить\u003c/button>\u003cbutton class=\"b\" id=\"rv\">Обратный порядок\u003c/button>\u003cbutton class=\"b\" id=\"te\">Извлечь выбранные\u003c/button>\n   \u003cspan class=\"cnt\" id=\"cnt\">\u003c/span>\n  \u003c/div>\n  \u003cdiv class=\"grid\" id=\"grid\">\u003c/div>\n \u003c/div>\n \u003cdiv class=\"panel\">\n  \u003cdetails open>\u003csummary>Разделение\u003c/summary>\n   \u003clabel class=\"f\">\u003cspan>По диапазонам, например 1-3, 4, 6-9\u003c/span>\u003cinput type=\"text\" id=\"sr\" placeholder=\"1-3, 4-6\">\u003c/label>\n   \u003cdiv class=\"btns\">\u003cbutton class=\"b\" id=\"s1\">Разделить по диапазонам\u003c/button>\u003c/div>\n   \u003clabel class=\"f\">\u003cspan>Или каждые N страниц\u003c/span>\u003cinput type=\"number\" id=\"sn2\" value=\"1\" min=\"1\">\u003c/label>\n   \u003cdiv class=\"btns\">\u003cbutton class=\"b\" id=\"s2\">Разделить по N (ZIP)\u003c/button>\u003c/div>\n  \u003c/details>\n  \u003cdetails>\u003csummary>Нумерация страниц\u003c/summary>\n   \u003clabel class=\"chk\">\u003cinput type=\"checkbox\" id=\"nn\">Добавлять номера\u003c/label>\n   \u003cdiv class=\"g2\">\u003clabel class=\"f\">\u003cspan>Положение\u003c/span>\u003cselect id=\"np\">\u003coption value=\"bc\">Снизу по центру\u003c/option>\u003coption value=\"br\">Снизу справа\u003c/option>\u003coption value=\"bl\">Снизу слева\u003c/option>\u003coption value=\"tc\">Сверху по центру\u003c/option>\u003coption value=\"tr\">Сверху справа\u003c/option>\u003coption value=\"tl\">Сверху слева\u003c/option>\u003c/select>\u003c/label>\n   \u003clabel class=\"f\">\u003cspan>Формат\u003c/span>\u003cinput type=\"text\" id=\"nf\" value=\"{n} / {N}\">\u003c/label>\n   \u003clabel class=\"f\">\u003cspan>Начать с\u003c/span>\u003cinput type=\"number\" id=\"ns\" value=\"1\">\u003c/label>\u003clabel class=\"f\">\u003cspan>Размер, pt\u003c/span>\u003cinput type=\"number\" id=\"nz\" value=\"12\">\u003c/label>\u003c/div>\n  \u003c/details>\n  \u003cdetails>\u003csummary>Водяной знак\u003c/summary>\n   \u003clabel class=\"chk\">\u003cinput type=\"checkbox\" id=\"wn\">Добавлять водяной знак\u003c/label>\n   \u003clabel class=\"f\">\u003cspan>Текст\u003c/span>\u003cinput type=\"text\" id=\"wt\" value=\"КОПИЯ\">\u003c/label>\n   \u003cdiv class=\"g2\">\u003clabel class=\"f\">\u003cspan>Размер, pt\u003c/span>\u003cinput type=\"number\" id=\"ws\" value=\"72\">\u003c/label>\u003clabel class=\"f\">\u003cspan>Прозрачность, %\u003c/span>\u003cinput type=\"number\" id=\"wo\" value=\"25\" min=\"1\" max=\"100\">\u003c/label>\n   \u003clabel class=\"f\">\u003cspan>Угол, °\u003c/span>\u003cinput type=\"number\" id=\"wa\" value=\"45\">\u003c/label>\u003clabel class=\"f\">\u003cspan>Цвет\u003c/span>\u003cinput type=\"color\" id=\"wc\" value=\"#888888\">\u003c/label>\u003c/div>\n  \u003c/details>\n  \u003cdetails>\u003csummary>Метаданные\u003c/summary>\n   \u003clabel class=\"f\">\u003cspan>Заголовок\u003c/span>\u003cinput type=\"text\" id=\"mt\">\u003c/label>\u003clabel class=\"f\">\u003cspan>Автор\u003c/span>\u003cinput type=\"text\" id=\"ma\">\u003c/label>\n   \u003clabel class=\"f\">\u003cspan>Тема\u003c/span>\u003cinput type=\"text\" id=\"mj\">\u003c/label>\u003clabel class=\"f\">\u003cspan>Ключевые слова, через запятую\u003c/span>\u003cinput type=\"text\" id=\"mk\">\u003c/label>\n   \u003cp class=\"note\">Поля подставляются из первого файла и записываются в итоговый PDF.\u003c/p>\n  \u003c/details>\n  \u003cdetails>\u003csummary>Сжатие и защита паролем\u003c/summary>\n   \u003clabel class=\"f\">\u003cspan>Сжатие\u003c/span>\u003cselect id=\"cm\">\u003coption value=\"none\">Без изменений\u003c/option>\u003coption value=\"light\">Лёгкое (без потери качества)\u003c/option>\u003coption value=\"strong\">Сильное (страницы → изображения)\u003c/option>\u003c/select>\u003c/label>\n   \u003cdiv class=\"g2\">\u003clabel class=\"f\">\u003cspan>DPI (сильное)\u003c/span>\u003cinput type=\"number\" id=\"cd\" value=\"110\" min=\"40\" max=\"300\">\u003c/label>\u003clabel class=\"f\">\u003cspan>Качество JPEG, %\u003c/span>\u003cinput type=\"number\" id=\"cq\" value=\"65\" min=\"10\" max=\"100\">\u003c/label>\u003c/div>\n   \u003clabel class=\"f\">\u003cspan>Пароль на открытие\u003c/span>\u003cinput type=\"password\" id=\"pw\" autocomplete=\"new-password\">\u003c/label>\n   \u003cp class=\"note\">Пароль и сильное сжатие превращают страницы в изображения: текст перестанет выделяться и копироваться. Шифрование без этого в браузере недоступно.\u003c/p>\n  \u003c/details>\n  \u003cdetails>\u003csummary>Текст, изображения, конвертация\u003c/summary>\n   \u003cdiv class=\"btns\">\u003cbutton class=\"b\" id=\"xt\">Текст (.txt)\u003c/button>\u003cbutton class=\"b\" id=\"xi\">Изображения (ZIP)\u003c/button>\u003cbutton class=\"b\" id=\"xd\">PDF → DOCX\u003c/button>\u003clabel class=\"b\">DOCX → PDF\u003cinput type=\"file\" id=\"dx\" accept=\".docx\" hidden>\u003c/label>\u003c/div>\n   \u003cp class=\"note\">Текст, изображения и DOCX берутся из выбранных страниц, а если ничего не выбрано, то из всех. PDF → DOCX переносит текст и заголовки, но не картинки и таблицы. DOCX → PDF строит страницы-изображения с базовым форматированием.\u003c/p>\n  \u003c/details>\n  \u003cbutton class=\"go\" id=\"go\">Скачать PDF\u003c/button>\n \u003c/div>\n\u003c/div>\n\u003cdiv class=\"vw\" id=\"vw\" hidden>\u003cdiv class=\"vh\">\u003cspan id=\"vt\">\u003c/span>\u003cspan>\u003cbutton class=\"b\" id=\"vp\">‹\u003c/button> \u003cbutton class=\"b\" id=\"vn\">›\u003c/button> \u003cbutton class=\"b\" id=\"vx\">✕\u003c/button>\u003c/span>\u003c/div>\u003cdiv class=\"vb\">\u003ccanvas id=\"vc\">\u003c/canvas>\u003c/div>\u003c/div>\n\u003cdiv class=\"toast\" id=\"toast\">\u003c/div>\n",init:function(root){
+const $=i=>root.getElementById(i),mk=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c};
+const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'),v=i=>$(i).value,ck=i=>$(i).checked;
+const fmtS=n=>n<1024?n+' Б':n<1048576?(n/1024).toFixed(1)+' КБ':(n/1048576).toFixed(2)+' МБ';
+pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+let files=[],pages=[],TH={},drag=-1,vi=-1,srcC={};
+function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('on'),3200)}
+function save(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();a.remove()}
+async function run(btn,fn){const all=[...root.querySelectorAll('button')],t=btn.textContent;all.forEach(b=>b.disabled=true);btn.textContent='Работаю…';await new Promise(r=>setTimeout(r,30));
+  try{await fn()}catch(e){console.error(e);toast('Ошибка: '+(e.message||e))}all.forEach(b=>b.disabled=false);btn.textContent=t}
+
+/* ---------- загрузка ---------- */
+async function addFiles(fs){
+  for(const f of fs){
+    if(!/\.pdf$/i.test(f.name)&&f.type!=='application/pdf'){toast('Это не PDF: '+f.name);continue}
+    try{const bytes=new Uint8Array(await f.arrayBuffer());let pdf;
+      try{pdf=await pdfjsLib.getDocument({data:bytes.slice()}).promise}catch(e){if(e.name==='PasswordException'){toast('Файл защищён паролем: '+f.name);continue}throw e}
+      const fi=files.length;files.push({name:f.name,bytes,pdf,size:f.size});
+      for(let i=0;i<pdf.numPages;i++)pages.push({f:fi,i,rot:0,sel:false});
+      if(fi===0)prefill(bytes);
+    }catch(e){toast('Не удалось открыть: '+f.name)}
+  }ui();
+}
+async function prefill(b){try{const d=await PDFLib.PDFDocument.load(b,{ignoreEncryption:true,updateMetadata:false});$('mt').value=d.getTitle()||'';$('ma').value=d.getAuthor()||'';$('mj').value=d.getSubject()||'';$('mk').value=d.getKeywords()||''}catch(e){}}
+$('inp').onchange=$('inp2').onchange=e=>{addFiles([...e.target.files]);e.target.value=''};
+root.addEventListener('dragover',e=>{e.preventDefault();if(e.dataTransfer.types.includes('Files'))$('drop').classList.add('over')});
+root.addEventListener('dragleave',e=>{if(!e.relatedTarget)$('drop').classList.remove('over')});
+root.addEventListener('drop',e=>{e.preventDefault();$('drop').classList.remove('over');if(e.dataTransfer.files.length)addFiles([...e.dataTransfer.files])});
+
+/* ---------- миниатюры ---------- */
+async function renderPage(f,i,rot,tw){const pg=await files[f].pdf.getPage(i+1),r=(pg.rotate+rot)%360,v0=pg.getViewport({scale:1,rotation:r}),vp=pg.getViewport({scale:tw/v0.width,rotation:r}),c=mk(Math.ceil(vp.width),Math.ceil(vp.height)),x=c.getContext('2d');
+  x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);await pg.render({canvasContext:x,viewport:vp}).promise;return c}
+const key=p=>`${p.f}-${p.i}-${p.rot}`;let tl=false,again=false;
+async function thumbs(){if(tl){again=true;return}tl=true;
+  do{again=false;for(const im of root.querySelectorAll('img[data-need]')){const p=pages[+im.dataset.need];if(!p)continue;try{const k=key(p);if(!TH[k])TH[k]=(await renderPage(p.f,p.i,p.rot,220)).toDataURL('image/jpeg',.72);im.src=TH[k];im.removeAttribute('data-need')}catch(e){}}}while(again);tl=false}
+function ui(){
+  const has=pages.length>0;$('drop').style.display=has?'none':'flex';$('app').style.display=has?'grid':'none';if(!has)return;
+  $('grid').innerHTML=pages.map((p,i)=>`<div class="pg${p.sel?' on':''}" draggable="true" data-i="${i}"><div class="th" data-a="sel"><img ${TH[key(p)]?`src="${TH[key(p)]}"`:`data-need="${i}"`} alt="" draggable="false"></div><span class="no">${i+1}</span><div class="nm">${esc(files[p.f].name)} · стр. ${p.i+1}</div><div class="tb"><button data-a="L" title="Левее">‹</button><button data-a="rl" title="Повернуть влево">↺</button><button data-a="rr" title="Повернуть вправо">↻</button><button data-a="v" title="Просмотр">⤢</button><button data-a="x" title="Удалить">✕</button><button data-a="R" title="Правее">›</button></div></div>`).join('');
+  const s=pages.filter(p=>p.sel).length;$('cnt').textContent=`Страниц: ${pages.length}`+(s?` · выбрано: ${s}`:'');thumbs();
+}
+const swap=(i,j)=>{if(j<0||j>=pages.length)return;[pages[i],pages[j]]=[pages[j],pages[i]]};
+const ACT={rl:i=>pages[i].rot=(pages[i].rot+270)%360,rr:i=>pages[i].rot=(pages[i].rot+90)%360,x:i=>pages.splice(i,1),L:i=>swap(i,i-1),R:i=>swap(i,i+1),sel:i=>pages[i].sel=!pages[i].sel,v:i=>{openV(i);return 1}};
+$('grid').onclick=e=>{const b=e.target.closest('[data-a]'),c=e.target.closest('.pg');if(!b||!c)return;if(!ACT[b.dataset.a](+c.dataset.i))ui()};
+$('grid').ondblclick=e=>{const c=e.target.closest('.pg');if(c)openV(+c.dataset.i)};
+const clr=()=>root.querySelectorAll('.ml,.mr,.dg').forEach(n=>n.classList.remove('ml','mr','dg'));
+$('grid').ondragstart=e=>{const c=e.target.closest('.pg');if(!c)return;drag=+c.dataset.i;e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain','page');setTimeout(()=>c.classList.add('dg'),0)};
+$('grid').ondragover=e=>{if(drag<0)return;e.preventDefault();root.querySelectorAll('.ml,.mr').forEach(n=>n.classList.remove('ml','mr'));const c=e.target.closest('.pg');if(c){const r=c.getBoundingClientRect();c.classList.add(e.clientX<r.left+r.width/2?'ml':'mr')}};
+$('grid').ondrop=e=>{if(drag<0)return;e.preventDefault();e.stopPropagation();const c=e.target.closest('.pg');let t=pages.length;
+  if(c){const r=c.getBoundingClientRect();t=+c.dataset.i+(e.clientX<r.left+r.width/2?0:1)}
+  const mv=pages[drag].sel?pages.filter(p=>p.sel):[pages[drag]],before=pages.slice(0,t).filter(p=>!mv.includes(p)).length,rest=pages.filter(p=>!mv.includes(p));
+  pages=[...rest.slice(0,before),...mv,...rest.slice(before)];drag=-1;ui()};
+$('grid').ondragend=()=>{drag=-1;clr()};
+
+/* ---------- панель инструментов ---------- */
+const sc=()=>{const s=pages.filter(p=>p.sel);return s.length?s:pages},sel=()=>pages.filter(p=>p.sel);
+$('sa').onclick=()=>{pages.forEach(p=>p.sel=true);ui()};$('sn').onclick=()=>{pages.forEach(p=>p.sel=false);ui()};
+$('tl').onclick=()=>{sel().forEach(p=>p.rot=(p.rot+270)%360);ui()};$('tr').onclick=()=>{sel().forEach(p=>p.rot=(p.rot+90)%360);ui()};
+$('td').onclick=()=>{if(!sel().length)return toast('Сначала выберите страницы');pages=pages.filter(p=>!p.sel);ui()};
+$('rv').onclick=()=>{pages.reverse();ui()};
+$('te').onclick=e=>{if(!sel().length)return toast('Сначала выберите страницы');run(e.target,async()=>save(await exportPdf(sel()),'extract.pdf'))};
+$('go').onclick=e=>run(e.target,async()=>{const b=await exportPdf(pages);save(b,'document.pdf');toast('Готово: '+fmtS(b.size))});
+
+/* ---------- сборка PDF ---------- */
+async function srcDoc(f){return srcC[f]||(srcC[f]=await PDFLib.PDFDocument.load(files[f].bytes,{ignoreEncryption:true,updateMetadata:false}))}
+const opts=()=>({num:ck('nn'),npos:v('np'),nfmt:v('nf'),nstart:+v('ns')||1,nsz:+v('nz')||12,wm:ck('wn'),wt:v('wt'),wsz:+v('ws')||72,wop:(+v('wo')||25)/100,wang:+v('wa')||0,wcol:v('wc'),mt:v('mt'),ma:v('ma'),mj:v('mj'),mk:v('mk'),cm:v('cm'),dpi:+v('cd')||110,jq:+v('cq')||65,pw:v('pw')});
+async function textImg(out,cache,t,px,col){const k=t+px+col;if(cache[k])return cache[k];const S=3,m=mk(1,1).getContext('2d');m.font=`${px*S}px sans-serif`;const w=Math.ceil(m.measureText(t).width)+8,h=Math.ceil(px*S*1.35),c=mk(w,h),x=c.getContext('2d');
+  x.font=`${px*S}px sans-serif`;x.fillStyle=col;x.textBaseline='middle';x.fillText(t,4,h/2);const b=await new Promise(r=>c.toBlob(r)),im=await out.embedPng(await b.arrayBuffer());return cache[k]={im,w:w/S,h:h/S}}
+function place(pg,t,vx,vy,deg,op){const A=((pg.getRotation().angle%360)+360)%360,{width:W,height:H}=pg.getSize();let x,y;
+  if(A===0){x=vx;y=vy}else if(A===90){x=W-vy;y=vx}else if(A===180){x=W-vx;y=H-vy}else{x=vy;y=H-vx}
+  const a=(deg+A)*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+  pg.drawImage(t.im,{x:x-(t.w/2*c-t.h/2*s),y:y-(t.w/2*s+t.h/2*c),width:t.w,height:t.h,rotate:PDFLib.degrees(deg+A),opacity:op})}
+async function build(list,o){
+  const {PDFDocument,degrees}=PDFLib,out=await PDFDocument.create(),cache={};
+  for(const p of list){const [pg]=await out.copyPages(await srcDoc(p.f),[p.i]);pg.setRotation(degrees((((pg.getRotation().angle+p.rot)%360)+360)%360));out.addPage(pg)}
+  const P=out.getPages(),N=P.length;
+  if(o.num)for(let i=0;i<N;i++){const pg=P[i],A=pg.getRotation().angle%180,{width:W,height:H}=pg.getSize(),VW=A?H:W,VH=A?W:H,t=await textImg(out,cache,o.nfmt.replace('{n}',i+o.nstart).replace('{N}',N+o.nstart-1),o.nsz,'#000'),m=28;
+    place(pg,t,o.npos[1]==='c'?VW/2:o.npos[1]==='l'?m+t.w/2:VW-m-t.w/2,o.npos[0]==='b'?m+t.h/2:VH-m-t.h/2,0,1)}
+  if(o.wm&&o.wt)for(const pg of P){const A=pg.getRotation().angle%180,{width:W,height:H}=pg.getSize();place(pg,await textImg(out,cache,o.wt,o.wsz,o.wcol),(A?H:W)/2,(A?W:H)/2,o.wang,o.wop)}
+  o.mt&&out.setTitle(o.mt);o.ma&&out.setAuthor(o.ma);o.mj&&out.setSubject(o.mj);o.mk&&out.setKeywords(o.mk.split(',').map(s=>s.trim()).filter(Boolean));
+  out.setProducer('Мастерская файлов');return out;
+}
+async function exportPdf(list){
+  if(!list.length)throw new Error('Нет страниц');const o=opts(),doc=await build(list,o),bytes=await doc.save({useObjectStreams:true});
+  if(o.cm!=='strong'&&!o.pw)return new Blob([bytes],{type:'application/pdf'});
+  const d=await pdfjsLib.getDocument({data:bytes.slice()}).promise,k=o.dpi/72;let pdf;
+  for(let i=1;i<=d.numPages;i++){const pg=await d.getPage(i),v1=pg.getViewport({scale:1}),vp=pg.getViewport({scale:o.cm==='strong'?k:2}),c=mk(Math.ceil(vp.width),Math.ceil(vp.height)),x=c.getContext('2d');
+    x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);await pg.render({canvasContext:x,viewport:vp}).promise;const w=v1.width,h=v1.height,or=w>h?'l':'p';
+    if(!pdf)pdf=new jspdf.jsPDF({unit:'pt',format:[w,h],orientation:or,compress:true,encryption:o.pw?{userPassword:o.pw,ownerPassword:o.pw,userPermissions:['print']}:undefined});else pdf.addPage([w,h],or);
+    pdf.addImage(c.toDataURL('image/jpeg',(o.cm==='strong'?o.jq:85)/100),'JPEG',0,0,w,h,undefined,'FAST')}
+  pdf.setProperties({title:o.mt,author:o.ma,subject:o.mj,keywords:o.mk});return pdf.output('blob');
+}
+
+/* ---------- разделение ---------- */
+async function zipOf(groups,name){const z=new JSZip();for(let k=0;k<groups.length;k++)z.file(`part-${k+1}.pdf`,await (await build(groups[k],{})).save());save(await z.generateAsync({type:'blob'}),name);toast('Частей: '+groups.length)}
+$('s1').onclick=e=>run(e.target,async()=>{const g=[];for(const t of v('sr').split(',')){const m=t.trim().match(/^(\d+)(?:\s*-\s*(\d+))?$/);if(!m)continue;const a=+m[1],b=+(m[2]||m[1]);if(a>=1&&b>=a){const s=pages.slice(a-1,b);if(s.length)g.push(s)}}
+  if(!g.length)throw new Error('Укажите диапазоны, например 1-3, 5');await zipOf(g,'split.zip')});
+$('s2').onclick=e=>run(e.target,async()=>{const n=Math.max(1,+v('sn2')||1),g=[];for(let i=0;i<pages.length;i+=n)g.push(pages.slice(i,i+n));await zipOf(g,'split.zip')});
+
+/* ---------- текст, изображения, DOCX ---------- */
+async function lines(p){const c=await (await files[p.f].pdf.getPage(p.i+1)).getTextContent(),L=[];let y=null,cur=null;
+  for(const it of c.items){if(!it.str)continue;const ty=it.transform[5],fs=Math.hypot(it.transform[2],it.transform[3]);
+    if(cur&&Math.abs(ty-y)<fs*.5){cur.t+=(cur.t.endsWith(' ')||it.str.startsWith(' ')?'':' ')+it.str;cur.fs=Math.max(cur.fs,fs)}else{cur={t:it.str,fs};L.push(cur)}y=ty}
+  return L.filter(l=>l.t.trim())}
+$('xt').onclick=e=>run(e.target,async()=>{const out=[];for(const p of sc())out.push((await lines(p)).map(l=>l.t.trim()).join('\n'));const t=out.join('\n\n');if(!t.trim())throw new Error('Текстового слоя нет, возможно это скан');save(new Blob([t],{type:'text/plain;charset=utf-8'}),'text.txt')});
+function toCanvas(im){const c=mk(im.width,im.height),x=c.getContext('2d');if(im.bitmap){x.drawImage(im.bitmap,0,0);return c}if(!im.data)return null;
+  const id=x.createImageData(im.width,im.height),d=id.data,s=im.data,n=im.width*im.height;
+  if(s.length===n*4)d.set(s);else if(s.length===n*3){for(let i=0,j=0;i<n;i++){d[i*4]=s[j++];d[i*4+1]=s[j++];d[i*4+2]=s[j++];d[i*4+3]=255}}
+  else{const rb=(im.width+7)>>3;for(let y=0;y<im.height;y++)for(let xx=0;xx<im.width;xx++){const q=(y*im.width+xx)*4,b=(s[y*rb+(xx>>3)]>>(7-(xx&7)))&1?255:0;d[q]=d[q+1]=d[q+2]=b;d[q+3]=255}}
+  x.putImageData(id,0,0);return c}
+$('xi').onclick=e=>run(e.target,async()=>{const z=new JSZip(),seen=new Set(),O=pdfjsLib.OPS;let n=0;
+  for(const p of sc()){const pg=await files[p.f].pdf.getPage(p.i+1),ops=await pg.getOperatorList();
+    for(let k=0;k<ops.fnArray.length;k++){if(ops.fnArray[k]!==O.paintImageXObject&&ops.fnArray[k]!==O.paintJpegXObject)continue;const id=ops.argsArray[k][0];if(seen.has(p.f+id))continue;seen.add(p.f+id);
+      const im=await new Promise(r=>{const t=setTimeout(()=>r(null),3000);try{pg.objs.get(id,x=>{clearTimeout(t);r(x)})}catch(er){clearTimeout(t);r(null)}});
+      if(!im||im.width<24||im.height<24)continue;const c=toCanvas(im);if(c)z.file(`image-${++n}.png`,await new Promise(r=>c.toBlob(r)))}}
+  if(!n)throw new Error('Изображения не найдены');save(await z.generateAsync({type:'blob'}),'images.zip');toast('Изображений: '+n)});
+function docxBlob(L){const p=L.map(l=>l.pb?'<w:p><w:r><w:br w:type="page"/></w:r></w:p>':'<w:p><w:r>'+(l.h?`<w:rPr><w:b/><w:sz w:val="${48-l.h*6}"/></w:rPr>`:'')+`<w:t xml:space="preserve">${esc(l.t)}</w:t></w:r></w:p>`).join(''),z=new JSZip(),NS='http://schemas.openxmlformats.org/';
+  z.file('[Content_Types].xml',`<?xml version="1.0" encoding="UTF-8"?><Types xmlns="${NS}package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`);
+  z.file('_rels/.rels',`<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="${NS}package/2006/relationships"><Relationship Id="rId1" Type="${NS}officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`);
+  z.file('word/document.xml',`<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="${NS}wordprocessingml/2006/main"><w:body>${p}</w:body></w:document>`);
+  return z.generateAsync({type:'blob'})}
+$('xd').onclick=e=>run(e.target,async()=>{const S=sc(),all=[];for(const p of S)all.push(await lines(p));const fs=all.flat().map(l=>l.fs).sort((a,b)=>a-b),med=fs[fs.length>>1]||1,L=[];
+  all.forEach((pl,i)=>{if(i)L.push({pb:1});pl.forEach(l=>{const r=l.fs/med;L.push({t:l.t.trim(),h:r>=1.8?1:r>=1.5?2:r>=1.25?3:0})})});
+  if(!fs.length)throw new Error('Текстового слоя нет, возможно это скан');save(await docxBlob(L),'document.docx')});
+$('dx').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)run($('xd'),async()=>save(await docx2pdf(f),f.name.replace(/\.[^.]+$/,'')+'.pdf'))};
+async function docx2pdf(f){
+  const html=(await mammoth.convertToHtml({arrayBuffer:await f.arrayBuffer()})).value,doc=new DOMParser().parseFromString(html,'text/html'),PW=1190,PH=1684,M=120,pgs=[];let c,x,y;
+  const np=()=>{c=mk(PW,PH);x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,PW,PH);y=M;pgs.push(c)};np();
+  const txt=(t,sz,b,ind)=>{const F=`${b?'bold ':''}${sz}px sans-serif`,lh=sz*1.45,mw=PW-2*M-ind;let ln='';x.font=F;
+    const fl=()=>{if(y+lh>PH-M){np()}x.font=F;x.fillStyle='#000';x.fillText(ln,M+ind,y+sz);y+=lh;ln=''};
+    for(const w of t.split(/\s+/).filter(Boolean)){x.font=F;const t2=ln?ln+' '+w:w;if(x.measureText(t2).width>mw&&ln){fl();ln=w}else ln=t2}if(ln)fl();y+=sz*.5};
+  const imgs=async el=>{for(const im of el.querySelectorAll('img')){try{const i=await new Promise((r,j)=>{const a=new Image();a.onload=()=>r(a);a.onerror=j;a.src=im.src}),w=Math.min(i.width*1.5,PW-2*M),h=i.height*w/i.width;if(y+h>PH-M)np();x.drawImage(i,M,y,w,h);y+=h+20}catch(e){}}};
+  for(const el of doc.body.children){const tg=el.tagName;
+    if(/^H[1-6]$/.test(tg))txt(el.textContent,[0,44,36,32,30,28,28][+tg[1]],true,0);
+    else if(tg==='UL'||tg==='OL')[...el.querySelectorAll('li')].forEach((li,i)=>txt((tg==='UL'?'•  ':(i+1)+'.  ')+li.textContent,28,false,30));
+    else if(tg==='TABLE')el.querySelectorAll('tr').forEach(r=>txt([...r.children].map(td=>td.textContent.trim()).join('   |   '),26,false,0));
+    else txt(el.textContent,28,false,0);await imgs(el)}
+  const W=595.28,H=841.89,pdf=new jspdf.jsPDF({unit:'pt',format:'a4',compress:true});pgs.forEach((p,i)=>{if(i)pdf.addPage();pdf.addImage(p.toDataURL('image/jpeg',.9),'JPEG',0,0,W,H,undefined,'FAST')});return pdf.output('blob')}
+
+/* ---------- просмотр ---------- */
+async function openV(i){vi=i;$('vw').hidden=false;await showV()}
+async function showV(){const p=pages[vi];if(!p)return;$('vt').textContent=`Страница ${vi+1} из ${pages.length} · ${files[p.f].name}`;const c=await renderPage(p.f,p.i,p.rot,Math.min(1600,Math.max(900,innerWidth*1.5))),t=$('vc');t.width=c.width;t.height=c.height;t.getContext('2d').drawImage(c,0,0)}
+const nav=d=>{const n=vi+d;if(n>=0&&n<pages.length){vi=n;showV()}};
+$('vp').onclick=()=>nav(-1);$('vn').onclick=()=>nav(1);$('vx').onclick=()=>$('vw').hidden=true;
+document.addEventListener('keydown',e=>{if($('vw').hidden)return;if(e.key==='ArrowLeft')nav(-1);if(e.key==='ArrowRight')nav(1);if(e.key==='Escape')$('vw').hidden=true});
+
+}}
+};
+
+for(const k in MODS){const m=MODS[k],r=document.getElementById('h-'+k).attachShadow({mode:'open'});r.innerHTML='<style>'+m.css+'</style><div class="mod">'+m.html+'</div>';try{m.init(r)}catch(e){console.error(k,e)}}
+const T=['conv','img','pdf'];
+function tab(k){if(!T.includes(k))k='conv';T.forEach(t=>{document.getElementById('h-'+t).hidden=t!==k;document.getElementById('t-'+t).classList.toggle('on',t===k)})}
+T.forEach(t=>document.getElementById('t-'+t).onclick=()=>{location.hash=t});
+window.addEventListener('hashchange',()=>tab(location.hash.slice(1)));tab(location.hash.slice(1));
+</script>
+</body>
+</html>
